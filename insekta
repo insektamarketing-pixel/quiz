@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QUIZ INSEKTA — Mempelajari Hama Lebih Jauh Bersama Insekta</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #eff6ff;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .hero-bg {
+      background: linear-gradient(135deg, #0b3d91 0%, #1d4ed8 55%, #2563eb 100%);
+    }
+    .btn-3d {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(3px);
+    }
+    .opt-a { background: #e21b3c; box-shadow: 0 5px 0 #a3112a; }
+    .opt-a:hover:not(:disabled) { filter: brightness(1.06); }
+    .opt-b { background: #1368ce; box-shadow: 0 5px 0 #0b448a; }
+    .opt-b:hover:not(:disabled) { filter: brightness(1.06); }
+    .opt-c { background: #d89e00; box-shadow: 0 5px 0 #946c00; }
+    .opt-c:hover:not(:disabled) { filter: brightness(1.06); }
+    .opt-d { background: #26890c; box-shadow: 0 5px 0 #175706; }
+    .opt-d:hover:not(:disabled) { filter: brightness(1.06); }
+    .opt-disabled { opacity: 0.42; filter: grayscale(20%); }
+    .opt-selected { transform: scale(1.02); ring: 4px solid white; outline: 4px solid #ffffff; outline-offset: -4px; }
+    .opt-correct-ring { outline: 5px solid #22c55e; outline-offset: 2px; opacity: 1 !important; }
+
+    @keyframes popIn {
+      0% { transform: scale(0.86); opacity: 0; }
+      70% { transform: scale(1.03); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+    @keyframes bounceSlow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-7px); }
+    }
+    .anim-pop { animation: popIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-shake { animation: shakeX 0.42s ease; }
+    .anim-bounce-slow { animation: bounceSlow 1.6s ease-in-out infinite; }
+    .timer-urgent { animation: shakeX 0.35s ease infinite; color: #dc2626 !important; }
+    .pin-letter { letter-spacing: 0.22em; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP BAR -->
+  <header class="hero-bg text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <button id="btn-brand-home" class="flex items-center gap-2.5 text-left group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center shadow-inner group-hover:bg-white/30 transition">
+          <i data-lucide="zap" class="w-5 h-5 text-yellow-300 fill-yellow-300"></i>
+        </div>
+        <div>
+          <div class="font-extrabold text-lg leading-tight tracking-tight text-yellow-300">QUIZ INSEKTA</div>
+          <div class="text-[11px] text-blue-100 leading-none">Mempelajari Hama Lebih Jauh Bersama Insekta</div>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <span id="role-badge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-white/15 text-white">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Mode Pratinjau
+        </span>
+        <button id="btn-toggle-sound" class="p-2 rounded-xl bg-white/15 hover:bg-white/25 transition" title="Aktifkan/Matikan Suara">
+          <i id="icon-sound" data-lucide="volume-2" class="w-5 h-5"></i>
+        </button>
+        <button id="btn-nav-home" class="hidden items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 transition">
+          <i data-lucide="home" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Beranda</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TOAST -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- CONFIRM MODAL -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 anim-pop">
+      <h3 id="confirm-title" class="text-lg font-extrabold text-slate-900 mb-2">Konfirmasi</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-6"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl font-semibold text-sm bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Batal</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl font-semibold text-sm bg-rose-600 text-white hover:bg-rose-700 transition">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-8">
+
+    <!-- ==================== VIEW: HOME ==================== -->
+    <section id="view-home" class="anim-pop">
+      <div class="text-center max-w-2xl mx-auto mb-8">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-100 text-blue-900 text-xs font-bold mb-3">
+          <i data-lucide="radio" class="w-3.5 h-3.5"></i> LIVE QUIZ TANPA LOGIN PESERTA
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-black text-blue-950 tracking-tight mb-3">
+          QUIZ <span class="text-blue-700">INSEKTA</span>
+        </h1>
+        <p class="text-blue-900/80 text-base sm:text-lg font-semibold">
+          Mempelajari Hama Lebih Jauh Bersama Insekta.
+        </p>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">
+        <!-- PARTICIPANT JOIN CARD -->
+        <div class="bg-white rounded-3xl shadow-xl border-2 border-blue-100 p-6 sm:p-8 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center gap-3 mb-5">
+              <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <i data-lucide="gamepad-2" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <h2 class="text-xl font-extrabold text-slate-900">Gabung sebagai Peserta</h2>
+                <p class="text-xs text-slate-500">Tanpa akun, cukup masukkan PIN &amp; nama</p>
+              </div>
+            </div>
+
+            <form id="form-join-room" class="space-y-4">
+              <div>
+                <label for="input-join-pin" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Kode PIN Room</label>
+                <input id="input-join-pin" type="text" inputmode="numeric" maxlength="6" placeholder="Contoh: 123456"
+                  class="w-full text-center text-2xl font-black pin-letter py-3 px-4 rounded-2xl border-2 border-slate-200 focus:border-blue-600 focus:ring-4 focus:ring-yellow-200 outline-none transition" />
+              </div>
+              <div>
+                <label for="input-join-name" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Nama Peserta</label>
+                <input id="input-join-name" type="text" maxlength="24" placeholder="Masukkan nama panggilanmu"
+                  class="w-full text-base font-semibold py-3 px-4 rounded-2xl border-2 border-slate-200 focus:border-blue-600 focus:ring-4 focus:ring-yellow-200 outline-none transition" />
+              </div>
+              <button type="submit" class="w-full btn-3d py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base shadow-[0_5px_0_#047857] flex items-center justify-center gap-2">
+                <i data-lucide="log-in" class="w-5 h-5"></i> Gabung Room
+              </button>
+            </form>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-4 text-center">
+            Tip uji coba: buka tab browser kedua untuk mencoba bergabung dengan PIN dari Host.
+          </p>
+        </div>
+
+        <!-- HOST ENTRY CARD -->
+        <div class="hero-bg rounded-3xl shadow-xl p-6 sm:p-8 text-white flex flex-col justify-between relative overflow-hidden">
+          <div class="absolute -right-10 -bottom-10 w-44 h-44 rounded-full bg-white/10 pointer-events-none"></div>
+          <div class="absolute -left-6 -top-6 w-24 h-24 rounded-full bg-yellow-300/15 pointer-events-none"></div>
+          <div class="relative z-10">
+            <div class="flex items-center gap-3 mb-5">
+              <div class="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center">
+                <i data-lucide="presentation" class="w-6 h-6 text-yellow-300"></i>
+              </div>
+              <div>
+                <h2 class="text-xl font-extrabold">Masuk sebagai Host</h2>
+                <p class="text-xs text-yellow-200">Buat kuis, kelola soal, &amp; pimpin sesi live</p>
+              </div>
+            </div>
+            <ul class="space-y-2.5 text-sm text-blue-100 mb-6">
+              <li class="flex items-center gap-2.5"><i data-lucide="check-circle-2" class="w-4 h-4 text-yellow-300 shrink-0"></i> Buat soal pilihan ganda A–D dengan durasi fleksibel</li>
+              <li class="flex items-center gap-2.5"><i data-lucide="check-circle-2" class="w-4 h-4 text-yellow-300 shrink-0"></i> Hasilkan kode PIN 6 digit unik per sesi</li>
+              <li class="flex items-center gap-2.5"><i data-lucide="check-circle-2" class="w-4 h-4 text-yellow-300 shrink-0"></i> Pantau jumlah jawaban &amp; podium juara 1–3</li>
+            </ul>
+          </div>
+          <button id="btn-enter-host" class="relative z-10 w-full btn-3d py-3.5 rounded-2xl bg-yellow-400 hover:bg-yellow-300 text-blue-950 font-extrabold text-base shadow-[0_5px_0_#b45309] flex items-center justify-center gap-2">
+            <i data-lucide="layout-dashboard" class="w-5 h-5"></i> Buka Halaman Host
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: HOST DASHBOARD ==================== -->
+    <section id="view-host-dashboard" class="hidden anim-pop">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-black text-slate-900">Daftar Kuis Saya</h1>
+          <p class="text-sm text-slate-600">Pilih kuis untuk membuat room live, atau buat kuis baru.</p>
+        </div>
+        <button id="btn-new-quiz" class="btn-3d inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-bold shadow-[0_4px_0_#1e3a8a]">
+          <i data-lucide="plus" class="w-5 h-5"></i> Buat Kuis Baru
+        </button>
+      </div>
+
+      <div id="quiz-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      <div id="quiz-empty" class="hidden bg-white rounded-3xl border-2 border-dashed border-yellow-300 p-12 text-center">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-yellow-100 text-blue-600 flex items-center justify-center mb-4">
+          <i data-lucide="folder-open" class="w-8 h-8"></i>
+        </div>
+        <h3 class="text-lg font-extrabold text-slate-800 mb-1">Belum ada kuis tersimpan</h3>
+        <p class="text-sm text-slate-500 mb-5">Mulai dengan membuat kuis pilihan ganda pertamamu.</p>
+        <button id="btn-empty-new-quiz" class="px-5 py-2.5 rounded-xl bg-blue-700 text-white font-bold hover:bg-blue-800 transition">Buat Kuis Pertama</button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: HOST EDITOR ==================== -->
+    <section id="view-host-editor" class="hidden anim-pop">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <button id="btn-editor-back" class="inline-flex items-center gap-1.5 text-sm font-bold text-blue-700 hover:text-blue-950">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke Daftar Kuis
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="btn-save-quiz" class="btn-3d inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-[0_4px_0_#047857]">
+            <i data-lucide="save" class="w-4 h-4"></i> Simpan Kuis
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-3xl shadow-md border border-blue-100 p-5 sm:p-6 mb-6">
+        <label for="editor-quiz-title" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Judul Kuis</label>
+        <input id="editor-quiz-title" type="text" placeholder="Contoh: Kuis Sejarah Indonesia Kelas 8"
+          class="w-full text-xl sm:text-2xl font-extrabold text-slate-900 px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-blue-600 focus:ring-4 focus:ring-yellow-200 outline-none" />
+      </div>
+
+      <div id="editor-questions" class="space-y-5 mb-6"></div>
+
+      <button id="btn-add-question" class="w-full py-4 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50 hover:bg-yellow-100 text-blue-900 font-extrabold flex items-center justify-center gap-2 transition">
+        <i data-lucide="plus-circle" class="w-5 h-5"></i> Tambah Pertanyaan
+      </button>
+    </section>
+
+    <!-- ==================== VIEW: HOST LOBBY ==================== -->
+    <section id="view-host-lobby" class="hidden anim-pop">
+      <div class="bg-white rounded-3xl shadow-xl border border-blue-100 overflow-hidden mb-6">
+        <div class="hero-bg text-white p-6 sm:p-8 text-center">
+          <div class="text-xs font-bold uppercase tracking-widest text-yellow-200 mb-1" id="lobby-quiz-title">Judul Kuis</div>
+          <div class="text-sm text-blue-100 mb-3">Peserta dapat bergabung menggunakan Kode PIN:</div>
+          <div class="inline-flex items-center gap-3 bg-white text-blue-950 rounded-2xl px-6 py-3 shadow-lg">
+            <span id="lobby-pin" class="text-4xl sm:text-6xl font-black pin-letter">000000</span>
+            <button id="btn-copy-pin" class="p-2.5 rounded-xl bg-yellow-100 hover:bg-yellow-200 text-blue-900 transition" title="Salin PIN">
+              <i data-lucide="copy" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div class="mt-4 flex flex-wrap justify-center gap-3">
+            <button id="btn-start-quiz" class="btn-3d inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-yellow-400 hover:bg-yellow-300 text-blue-950 font-black text-base shadow-[0_5px_0_#b45309]">
+              <i data-lucide="play" class="w-5 h-5 fill-purple-950"></i> Mulai Kuis
+            </button>
+            <button id="btn-add-bot" class="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/20 hover:bg-white/30 text-white font-bold text-sm transition">
+              <i data-lucide="bot" class="w-4 h-4"></i> + Simulasi Peserta
+            </button>
+            <button id="btn-close-room" class="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-rose-500/80 hover:bg-rose-600 text-white font-bold text-sm transition">
+              <i data-lucide="x-circle" class="w-4 h-4"></i> Tutup Room
+            </button>
+          </div>
+        </div>
+
+        <div class="p-6 sm:p-8">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="users" class="w-5 h-5 text-blue-700"></i>
+              Peserta Bergabung (<span id="lobby-player-count">0</span>)
+            </h3>
+            <span class="text-xs font-semibold text-slate-500" id="lobby-question-count">0 Pertanyaan</span>
+          </div>
+          <div id="lobby-player-list" class="flex flex-wrap gap-2.5 min-h-[72px] items-center justify-center bg-slate-50 rounded-2xl p-4 border border-slate-200">
+            <span class="text-sm text-slate-400">Menunggu peserta bergabung dengan kode PIN di atas...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: HOST LIVE QUESTION ==================== -->
+    <section id="view-host-game" class="hidden anim-pop">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2">
+          <span id="host-q-badge" class="px-3.5 py-1.5 rounded-full bg-blue-700 text-white text-sm font-extrabold">Soal 1 / 5</span>
+          <span class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-bold">PIN: <span id="host-game-pin">000000</span></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-sm font-extrabold flex items-center gap-1.5">
+            <i data-lucide="check-square" class="w-4 h-4"></i>
+            <span id="host-answer-count">0 / 0</span> Menjawab
+          </div>
+          <button id="btn-host-end-early" class="px-3.5 py-1.5 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold transition">Akhiri</button>
+        </div>
+      </div>
+
+      <!-- TIMER BAR -->
+      <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden mb-5">
+        <div id="host-timer-bar" class="h-full bg-blue-600 transition-all duration-100" style="width: 100%"></div>
+      </div>
+
+      <div class="bg-white rounded-3xl shadow-lg border border-blue-100 p-6 sm:p-8 mb-6 flex flex-col sm:flex-row items-center gap-6">
+        <div id="host-timer-circle" class="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-full bg-yellow-100 border-4 border-blue-600 flex flex-col items-center justify-center">
+          <span id="host-timer-text" class="text-3xl sm:text-4xl font-black text-blue-950 leading-none">15</span>
+          <span class="text-[10px] font-bold uppercase text-blue-600">detik</span>
+        </div>
+        <h2 id="host-q-text" class="text-xl sm:text-3xl font-extrabold text-slate-900 text-center sm:text-left leading-snug flex-1">
+          Memuat pertanyaan...
+        </h2>
+      </div>
+
+      <div id="host-options-grid" class="grid sm:grid-cols-2 gap-4 mb-6"></div>
+
+      <!-- LIVE DISTRIBUTION & NEXT CONTROLS -->
+      <div id="host-reveal-panel" class="hidden bg-white rounded-3xl shadow-md border border-blue-100 p-6 mb-6 anim-pop">
+        <h3 class="text-base font-extrabold text-slate-900 mb-4 flex items-center gap-2">
+          <i data-lucide="bar-chart-3" class="w-5 h-5 text-blue-700"></i> Distribusi Jawaban &amp; Klasemen Sementara
+        </h3>
+        <div id="host-dist-bars" class="grid grid-cols-4 gap-3 mb-5 h-32 items-end"></div>
+        <div id="host-mini-leaderboard" class="space-y-2"></div>
+      </div>
+
+      <div class="flex justify-end gap-3">
+        <button id="btn-host-reveal-now" class="btn-3d px-6 py-3 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-bold shadow-[0_4px_0_#0f172a]">
+          Selesaikan Soal Ini
+        </button>
+        <button id="btn-host-next" class="hidden btn-3d inline-flex items-center gap-2 px-7 py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-extrabold shadow-[0_4px_0_#1e3a8a]">
+          Pertanyaan Berikutnya <i data-lucide="arrow-right" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: RESULTS (HOST & PLAYER) ==================== -->
+    <section id="view-results" class="hidden anim-pop">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-100 text-yellow-800 text-xs font-extrabold mb-2">
+          <i data-lucide="trophy" class="w-3.5 h-3.5"></i> HASIL AKHIR KUIS
+        </div>
+        <h1 id="results-title" class="text-2xl sm:text-4xl font-black text-slate-900">Podium Juara</h1>
+      </div>
+
+      <!-- PLAYER PERSONAL SUMMARY (only visible if viewing as player) -->
+      <div id="player-final-card" class="hidden max-w-md mx-auto hero-bg text-white rounded-3xl p-6 text-center shadow-xl mb-8">
+        <div class="text-xs font-bold uppercase tracking-widest text-yellow-200 mb-1">Peringkat Kamu</div>
+        <div id="pf-rank" class="text-5xl font-black text-yellow-300 mb-1">#1</div>
+        <div id="pf-name" class="text-lg font-bold mb-4">Peserta</div>
+        <div class="grid grid-cols-3 gap-2 bg-white/15 rounded-2xl p-3">
+          <div>
+            <div id="pf-score" class="text-xl font-black">0</div>
+            <div class="text-[11px] text-yellow-200">Total Skor</div>
+          </div>
+          <div>
+            <div id="pf-correct" class="text-xl font-black text-emerald-300">0</div>
+            <div class="text-[11px] text-yellow-200">Benar</div>
+          </div>
+          <div>
+            <div id="pf-wrong" class="text-xl font-black text-rose-300">0</div>
+            <div class="text-[11px] text-yellow-200">Salah</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PODIUM TOP 3 -->
+      <div id="podium-container" class="flex items-end justify-center gap-3 sm:gap-6 max-w-2xl mx-auto mb-8 pt-6 min-h-[220px]"></div>
+
+      <!-- FULL LEADERBOARD -->
+      <div class="bg-white rounded-3xl shadow-lg border border-blue-100 overflow-hidden mb-6 max-w-3xl mx-auto">
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="list-ordered" class="w-5 h-5 text-blue-700"></i> Leaderboard Peserta
+          </h3>
+          <span id="results-player-total" class="text-xs font-bold text-slate-500">0 Peserta</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+              <tr>
+                <th class="px-5 py-3">#</th>
+                <th class="px-5 py-3">Nama Peserta</th>
+                <th class="px-5 py-3 text-center">Benar</th>
+                <th class="px-5 py-3 text-center">Salah</th>
+                <th class="px-5 py-3 text-right">Total Skor</th>
+              </tr>
+            </thead>
+            <tbody id="results-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ANSWER KEY REVIEW -->
+      <div class="bg-white rounded-3xl shadow-md border border-blue-100 p-6 max-w-3xl mx-auto mb-8">
+        <h3 class="font-extrabold text-slate-900 mb-4 flex items-center gap-2">
+          <i data-lucide="key-round" class="w-5 h-5 text-emerald-600"></i> Kunci Jawaban
+        </h3>
+        <div id="results-answer-key" class="space-y-3"></div>
+      </div>
+
+      <div class="flex flex-wrap justify-center gap-3">
+        <button id="btn-results-replay" class="hidden btn-3d px-6 py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-bold shadow-[0_4px_0_#1e3a8a]">
+          Mainkan Lagi
+        </button>
+        <button id="btn-results-home" class="px-6 py-3 rounded-2xl bg-white border-2 border-slate-200 hover:bg-slate-50 text-slate-800 font-bold transition">
+          Kembali ke Beranda
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: PLAYER WAITING ==================== -->
+    <section id="view-player-wait" class="hidden anim-pop">
+      <div class="max-w-md mx-auto bg-white rounded-3xl shadow-xl border border-blue-100 p-8 text-center">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4 anim-bounce-slow">
+          <i data-lucide="check-circle-2" class="w-9 h-9"></i>
+        </div>
+        <h2 class="text-2xl font-black text-slate-900 mb-1">Kamu sudah masuk!</h2>
+        <p class="text-slate-600 text-sm mb-5">Halo <strong id="pw-name" class="text-blue-900">Peserta</strong>, lihat namamu di layar Host.</p>
+        <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-yellow-100 text-blue-900 text-xs font-extrabold mb-6">
+          PIN Room: <span id="pw-pin">000000</span>
+        </div>
+        <div class="text-sm font-semibold text-slate-500 flex items-center justify-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-ping"></span>
+          Menunggu host memulai kuis...
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: PLAYER QUESTION ==================== -->
+    <section id="view-player-game" class="hidden anim-pop">
+      <div class="flex items-center justify-between mb-3">
+        <span id="pg-badge" class="px-3.5 py-1 rounded-full bg-blue-700 text-white text-xs font-extrabold">Soal 1 / 5</span>
+        <div class="flex items-center gap-2">
+          <span id="pg-timer" class="px-3.5 py-1 rounded-full bg-white border-2 border-yellow-300 text-blue-950 font-black text-sm">15d</span>
+          <span id="pg-score" class="px-3.5 py-1 rounded-full bg-amber-100 text-amber-900 font-extrabold text-xs">0 poin</span>
+        </div>
+      </div>
+
+      <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden mb-5">
+        <div id="pg-timer-bar" class="h-full bg-blue-600 transition-all duration-100" style="width: 100%"></div>
+      </div>
+
+      <div class="bg-white rounded-3xl shadow-md border border-blue-100 p-5 sm:p-7 mb-5 text-center">
+        <h2 id="pg-text" class="text-lg sm:text-2xl font-extrabold text-slate-900 leading-snug">Pertanyaan...</h2>
+      </div>
+
+      <div id="pg-options" class="grid sm:grid-cols-2 gap-4 mb-5"></div>
+
+      <!-- LOCKED / FEEDBACK OVERLAY CARD -->
+      <div id="pg-status-card" class="hidden rounded-3xl p-6 text-center shadow-lg anim-pop">
+        <div id="pg-status-icon" class="w-16 h-16 mx-auto rounded-full flex items-center justify-center mb-3"></div>
+        <h3 id="pg-status-title" class="text-2xl font-black mb-1"></h3>
+        <p id="pg-status-sub" class="text-sm font-semibold opacity-90"></p>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="text-center text-xs text-slate-400 py-5 px-4">
+    QUIZ INSEKTA · Mempelajari Hama Lebih Jauh Bersama Insekta.
+  </footer>
+
+  <script>
+    // =========================================================================
+    // ICONS, CONSTANTS & AUDIO
+    // =========================================================================
+    const OPTION_STYLES = [
+      { label: 'A', cls: 'opt-a', color: '#e21b3c', shape: '<svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L22 20H2L12 3Z"/></svg>' },
+      { label: 'B', cls: 'opt-b', color: '#1368ce', shape: '<svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L22 12L12 22L2 12L12 2Z"/></svg>' },
+      { label: 'C', cls: 'opt-c', color: '#d89e00', shape: '<svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="9"/></svg>' },
+      { label: 'D', cls: 'opt-d', color: '#26890c', shape: '<svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>' }
+    ];
+    const ALLOWED_DURATIONS = [10, 15, 20, 30, 60];
+    const BOT_NAMES = ['Rina', 'Budi', 'Siti', 'Andi', 'Dina', 'Fajar', 'Nadia', 'Rizky'];
+    const STORAGE_KEY_QUIZZES = 'kuisceria_quizzes_v1';
+
+    const DEFAULT_QUIZZES = [
+      {
+        id: 'quiz-demo-nusantara',
+        title: 'Wawasan Nusantara & Sains Dasar',
+        questions: [
+          { id: 'q1', text: 'Ibu kota Provinsi Jawa Tengah adalah...', options: ['Surabaya', 'Semarang', 'Yogyakarta', 'Bandung'], correctIndex: 1, duration: 15 },
+          { id: 'q2', text: 'Planet manakah yang dikenal sebagai Planet Merah?', options: ['Venus', 'Jupiter', 'Mars', 'Merkurius'], correctIndex: 2, duration: 15 },
+          { id: 'q3', text: 'Sungai terpanjang di Indonesia adalah...', options: ['Sungai Bengawan Solo', 'Sungai Mahakam', 'Sungai Musi', 'Sungai Kapuas'], correctIndex: 3, duration: 20 },
+          { id: 'q4', text: 'Gas apa yang paling banyak menyusun atmosfer Bumi?', options: ['Oksigen', 'Nitrogen', 'Karbon Dioksida', 'Argon'], correctIndex: 1, duration: 20 },
+          { id: 'q5', text: 'Siapakah proklamator kemerdekaan Indonesia bersama Ir. Soekarno?', options: ['Drs. Mohammad Hatta', 'Sutan Sjahrir', 'Ki Hajar Dewantara', 'Ahmad Soebardjo'], correctIndex: 0, duration: 15 }
+        ]
+      }
+    ];
+
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playTone(freq, duration = 0.14, type = 'sine', vol = 0.12) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function playSfx(kind) {
+      if (kind === 'correct') { playTone(523.25, 0.12, 'triangle'); setTimeout(() => playTone(659.25, 0.18, 'triangle'), 90); }
+      else if (kind === 'wrong') { playTone(220, 0.18, 'sawtooth', 0.08); setTimeout(() => playTone(185, 0.25, 'sawtooth', 0.08), 110); }
+      else if (kind === 'tick') { playTone(880, 0.05, 'sine', 0.05); }
+      else if (kind === 'join') { playTone(440, 0.08, 'sine', 0.08); setTimeout(() => playTone(587.3, 0.12, 'sine', 0.08), 65); }
+      else if (kind === 'fanfare') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.25, 'triangle', 0.12), i * 110));
+      }
+    }
+
+    // =========================================================================
+    // STORAGE HELPERS (SAFE FOR SANDBOX)
+    // =========================================================================
+    function loadQuizzes() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_QUIZZES);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY_QUIZZES, JSON.stringify(DEFAULT_QUIZZES));
+          return JSON.parse(JSON.stringify(DEFAULT_QUIZZES));
+        }
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) && parsed.length ? parsed : JSON.parse(JSON.stringify(DEFAULT_QUIZZES));
+      } catch (_) {
+        return JSON.parse(JSON.stringify(DEFAULT_QUIZZES));
+      }
+    }
+
+    function saveQuizzes(list) {
+      try { localStorage.setItem(STORAGE_KEY_QUIZZES, JSON.stringify(list)); } catch (_) {}
+    }
+
+    // BroadcastChannel allows instant sync across tabs in the same browser!
+    const channel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('kuisceria_live_v1') : null;
+
+    // =========================================================================
+    // APP STATE
+    // =========================================================================
+    let quizzes = loadQuizzes();
+    let editingQuiz = null;
+    let role = null; // 'host' | 'player'
+    let activeRoom = null; // Host-side authoritative state
+    let playerSession = null; // Player-side local view state
+    let timerInterval = null;
+    let botTimeouts = [];
+
+    // =========================================================================
+    // UI HELPERS
+    // =========================================================================
+    const VIEWS = [
+      'view-home', 'view-host-dashboard', 'view-host-editor',
+      'view-host-lobby', 'view-host-game', 'view-results',
+      'view-player-wait', 'view-player-game'
+    ];
+
+    function showView(id) {
+      VIEWS.forEach((v) => {
+        const el = document.getElementById(v);
+        if (el) el.classList.toggle('hidden', v !== id);
+      });
+      const homeBtn = document.getElementById('btn-nav-home');
+      homeBtn.classList.toggle('hidden', id === 'view-home');
+      homeBtn.classList.toggle('inline-flex', id !== 'view-home');
+
+      const badge = document.getElementById('role-badge');
+      if (role === 'host') {
+        badge.innerHTML = '<i data-lucide="presentation" class="w-3.5 h-3.5"></i> Host';
+      } else if (role === 'player') {
+        badge.innerHTML = '<i data-lucide="gamepad-2" class="w-3.5 h-3.5"></i> Peserta';
+      } else {
+        badge.innerHTML = '<i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Mode Pratinjau';
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-slate-950'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-sm font-bold anim-pop ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 2800);
+    }
+
+    function openConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        const ok = document.getElementById('confirm-ok');
+        const cancel = document.getElementById('confirm-cancel');
+        const cleanup = (val) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          ok.onclick = null;
+          cancel.onclick = null;
+          resolve(val);
+        };
+        ok.onclick = () => cleanup(true);
+        cancel.onclick = () => cleanup(false);
+      });
+    }
+
+    function clearTimers() {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      botTimeouts.forEach((t) => clearTimeout(t));
+      botTimeouts = [];
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function fireConfetti() {
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+      }
+    }
+
+    // =========================================================================
+    // HOST: DASHBOARD & QUIZ CRUD
+    // =========================================================================
+    function renderDashboard() {
+      quizzes = loadQuizzes();
+      const list = document.getElementById('quiz-list');
+      const empty = document.getElementById('quiz-empty');
+      if (quizzes.length === 0) {
+        list.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      list.innerHTML = quizzes.map((q) => `
+        <div class="bg-white rounded-3xl shadow-md border border-blue-100 p-5 flex flex-col justify-between hover:shadow-xl transition">
+          <div>
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <span class="px-3 py-1 rounded-full bg-yellow-100 text-blue-900 text-xs font-extrabold">${q.questions.length} Soal</span>
+              <div class="flex items-center gap-1">
+                <button data-edit-quiz="${escapeHtml(q.id)}" class="p-2 rounded-xl text-slate-500 hover:bg-blue-50 hover:text-blue-700 transition" title="Edit Kuis">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button data-del-quiz="${escapeHtml(q.id)}" class="p-2 rounded-xl text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition" title="Hapus Kuis">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <h3 class="text-lg font-extrabold text-slate-900 mb-2 leading-snug">${escapeHtml(q.title)}</h3>
+            <p class="text-xs text-slate-500 mb-5">Durasi total: ${q.questions.reduce((a, b) => a + Number(b.duration || 15), 0)} detik</p>
+          </div>
+          <button data-host-quiz="${escapeHtml(q.id)}" class="w-full btn-3d py-2.5 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-sm shadow-[0_4px_0_#1e3a8a] flex items-center justify-center gap-2">
+            <i data-lucide="play" class="w-4 h-4 fill-white"></i> Mainkan (Buat Room)
+          </button>
+        </div>
+      `).join('');
+
+      list.querySelectorAll('[data-edit-quiz]').forEach((btn) => {
+        btn.addEventListener('click', () => startEditQuiz(btn.dataset.editQuiz));
+      });
+      list.querySelectorAll('[data-del-quiz]').forEach((btn) => {
+        btn.addEventListener('click', () => deleteQuiz(btn.dataset.delQuiz));
+      });
+      list.querySelectorAll('[data-host-quiz]').forEach((btn) => {
+        btn.addEventListener('click', () => createHostRoom(btn.dataset.hostQuiz));
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function startNewQuiz() {
+      editingQuiz = {
+        id: null,
+        title: '',
+        questions: [createBlankQuestion()]
+      };
+      renderEditor();
+      showView('view-host-editor');
+    }
+
+    function startEditQuiz(id) {
+      const found = quizzes.find((q) => q.id === id);
+      if (!found) return;
+      editingQuiz = JSON.parse(JSON.stringify(found));
+      renderEditor();
+      showView('view-host-editor');
+    }
+
+    async function deleteQuiz(id) {
+      const found = quizzes.find((q) => q.id === id);
+      if (!found) return;
+      const ok = await openConfirm('Hapus Kuis?', `Kuis "${found.title}" akan dihapus secara permanen.`);
+      if (!ok) return;
+      quizzes = quizzes.filter((q) => q.id !== id);
+      saveQuizzes(quizzes);
+      showToast('Kuis berhasil dihapus.', 'success');
+      renderDashboard();
+    }
+
+    function createBlankQuestion() {
+      return {
+        id: 'q-' + Math.random().toString(36).slice(2, 9),
+        text: '',
+        options: ['', '', '', ''],
+        correctIndex: 0,
+        duration: 15
+      };
+    }
+
+    function renderEditor() {
+      document.getElementById('editor-quiz-title').value = editingQuiz.title || '';
+      const container = document.getElementById('editor-questions');
+      container.innerHTML = editingQuiz.questions.map((q, idx) => `
+        <div class="bg-white rounded-3xl shadow-md border border-blue-100 p-5 sm:p-6" data-q-card="${idx}">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <span class="px-3 py-1 rounded-full bg-yellow-100 text-blue-900 text-xs font-extrabold">Pertanyaan ${idx + 1}</span>
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-bold text-slate-500">Durasi:</label>
+              <select data-q-duration="${idx}" class="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 outline-none focus:border-blue-600">
+                ${ALLOWED_DURATIONS.map((d) => `<option value="${d}" ${Number(q.duration) === d ? 'selected' : ''}>${d} detik</option>`).join('')}
+              </select>
+              <button data-q-remove="${idx}" class="p-2 rounded-xl text-rose-500 hover:bg-rose-50 transition" title="Hapus Pertanyaan">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <input data-q-text="${idx}" type="text" value="${escapeHtml(q.text)}" placeholder="Tulis pertanyaan di sini..."
+            class="w-full text-base font-bold px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-blue-600 outline-none mb-4" />
+
+          <div class="grid sm:grid-cols-2 gap-3">
+            ${q.options.map((opt, oIdx) => `
+              <div class="flex items-center gap-2.5 p-2 rounded-2xl border-2 ${Number(q.correctIndex) === oIdx ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-slate-50'}">
+                <span class="w-8 h-8 rounded-xl text-white font-black text-sm flex items-center justify-center shrink-0" style="background:${OPTION_STYLES[oIdx].color}">${OPTION_STYLES[oIdx].label}</span>
+                <input data-q-opt="${idx}-${oIdx}" type="text" value="${escapeHtml(opt)}" placeholder="Pilihan ${OPTION_STYLES[oIdx].label}"
+                  class="flex-1 bg-transparent text-sm font-semibold outline-none min-w-0" />
+                <label class="flex items-center gap-1 cursor-pointer shrink-0 px-2 py-1 rounded-lg ${Number(q.correctIndex) === oIdx ? 'bg-emerald-600 text-white' : 'bg-white text-slate-500 border border-slate-300'} text-[11px] font-bold">
+                  <input type="radio" name="correct-${idx}" value="${oIdx}" data-q-correct="${idx}" ${Number(q.correctIndex) === oIdx ? 'checked' : ''} class="sr-only" />
+                  <i data-lucide="check" class="w-3.5 h-3.5"></i> Benar
+                </label>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      // Bind editor events
+      document.getElementById('editor-quiz-title').oninput = (e) => { editingQuiz.title = e.target.value; };
+      container.querySelectorAll('[data-q-text]').forEach((el) => {
+        el.oninput = () => { editingQuiz.questions[Number(el.dataset.qText)].text = el.value; };
+      });
+      container.querySelectorAll('[data-q-duration]').forEach((el) => {
+        el.onchange = () => { editingQuiz.questions[Number(el.dataset.qDuration)].duration = Number(el.value); };
+      });
+      container.querySelectorAll('[data-q-opt]').forEach((el) => {
+        const [qi, oi] = el.dataset.qOpt.split('-').map(Number);
+        el.oninput = () => { editingQuiz.questions[qi].options[oi] = el.value; };
+      });
+      container.querySelectorAll('[data-q-correct]').forEach((el) => {
+        el.onchange = () => {
+          editingQuiz.questions[Number(el.dataset.qCorrect)].correctIndex = Number(el.value);
+          renderEditor();
+        };
+      });
+      container.querySelectorAll('[data-q-remove]').forEach((btn) => {
+        btn.onclick = () => {
+          if (editingQuiz.questions.length <= 1) {
+            showToast('Minimal harus ada 1 pertanyaan.', 'warning');
+            return;
+          }
+          editingQuiz.questions.splice(Number(btn.dataset.qRemove), 1);
+          renderEditor();
+        };
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveEditingQuiz() {
+      const title = (editingQuiz.title || '').trim();
+      if (!title) return showToast('Judul kuis wajib diisi!', 'error');
+      for (let i = 0; i < editingQuiz.questions.length; i++) {
+        const q = editingQuiz.questions[i];
+        if (!q.text.trim()) return showToast(`Pertanyaan ke-${i + 1} belum diisi.`, 'error');
+        if (q.options.some((o) => !o.trim())) return showToast(`Semua pilihan (A–D) pada soal ke-${i + 1} wajib diisi.`, 'error');
+      }
+      const saved = {
+        id: editingQuiz.id || ('quiz-' + Math.random().toString(36).slice(2, 9)),
+        title,
+        questions: editingQuiz.questions.map((q) => ({
+          ...q,
+          text: q.text.trim(),
+          options: q.options.map((o) => o.trim()),
+          duration: Number(q.duration) || 15,
+          correctIndex: Number(q.correctIndex)
+        }))
+      };
+      const idx = quizzes.findIndex((q) => q.id === saved.id);
+      if (idx >= 0) quizzes[idx] = saved;
+      else quizzes.unshift(saved);
+      saveQuizzes(quizzes);
+      showToast('Kuis berhasil disimpan!', 'success');
+      renderDashboard();
+      showView('view-host-dashboard');
+    }
+
+    // =========================================================================
+    // HOST: LIVE ROOM
+    // =========================================================================
+    function createHostRoom(quizId) {
+      const quiz = quizzes.find((q) => q.id === quizId);
+      if (!quiz) return;
+      clearTimers();
+      role = 'host';
+      const pin = String(Math.floor(100000 + Math.random() * 900000));
+      activeRoom = {
+        pin,
+        quiz: JSON.parse(JSON.stringify(quiz)),
+        state: 'lobby',
+        currentQuestionIndex: -1,
+        questionStartedAt: 0,
+        players: {}
+      };
+      document.getElementById('lobby-quiz-title').textContent = quiz.title;
+      document.getElementById('lobby-pin').textContent = pin;
+      document.getElementById('lobby-question-count').textContent = `${quiz.questions.length} Pertanyaan`;
+      renderLobbyPlayers();
+      showView('view-host-lobby');
+      broadcastHost({ type: 'room_created', pin, quizTitle: quiz.title });
+    }
+
+    function broadcastHost(payload) {
+      if (channel) channel.postMessage({ source: 'host', ...payload });
+    }
+
+    function renderLobbyPlayers() {
+      const players = Object.values(activeRoom.players);
+      document.getElementById('lobby-player-count').textContent = players.length;
+      const box = document.getElementById('lobby-player-list');
+      if (players.length === 0) {
+        box.innerHTML = '<span class="text-sm text-slate-400">Menunggu peserta bergabung dengan kode PIN di atas...</span>';
+        return;
+      }
+      box.innerHTML = players.map((p) => `
+        <span class="px-4 py-2 rounded-2xl bg-blue-700 text-white font-bold text-sm shadow anim-pop flex items-center gap-2">
+          <i data-lucide="user" class="w-4 h-4 text-yellow-300"></i> ${escapeHtml(p.name)}
+          ${p.isBot ? '<span class="text-[10px] bg-white/20 px-1.5 py-0.5 rounded">Sim</span>' : ''}
+        </span>
+      `).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function addBotPlayer() {
+      if (!activeRoom || activeRoom.state !== 'lobby') return;
+      const used = new Set(Object.values(activeRoom.players).map((p) => p.name));
+      const available = BOT_NAMES.filter((n) => !used.has(n));
+      const name = available.length ? available[Math.floor(Math.random() * available.length)] : `Peserta ${Object.keys(activeRoom.players).length + 1}`;
+      const id = 'bot-' + Math.random().toString(36).slice(2, 8);
+      activeRoom.players[id] = {
+        id, name, isBot: true, score: 0, correctCount: 0, wrongCount: 0, unansweredCount: 0, answers: {}
+      };
+      playSfx('join');
+      renderLobbyPlayers();
+    }
+
+    function hostStartQuiz() {
+      if (!activeRoom) return;
+      if (Object.keys(activeRoom.players).length === 0) {
+        showToast('Belum ada peserta. Tambahkan minimal 1 peserta atau klik "+ Simulasi Peserta".', 'warning');
+        return;
+      }
+      hostShowQuestion(0);
+    }
+
+    function hostShowQuestion(qIndex) {
+      clearTimers();
+      const q = activeRoom.quiz.questions[qIndex];
+      if (!q) {
+        hostFinishGame();
+        return;
+      }
+      activeRoom.state = 'question';
+      activeRoom.currentQuestionIndex = qIndex;
+      activeRoom.questionStartedAt = Date.now();
+      const endsAt = activeRoom.questionStartedAt + q.duration * 1000;
+
+      document.getElementById('host-q-badge').textContent = `Soal ${qIndex + 1} / ${activeRoom.quiz.questions.length}`;
+      document.getElementById('host-game-pin').textContent = activeRoom.pin;
+      document.getElementById('host-q-text').textContent = q.text;
+      document.getElementById('host-reveal-panel').classList.add('hidden');
+      document.getElementById('btn-host-next').classList.add('hidden');
+      document.getElementById('btn-host-reveal-now').classList.remove('hidden');
+
+      updateHostAnswerProgress();
+
+      const grid = document.getElementById('host-options-grid');
+      grid.innerHTML = q.options.map((opt, idx) => `
+        <div id="host-opt-${idx}" class="${OPTION_STYLES[idx].cls} text-white rounded-2xl p-5 sm:p-6 flex items-center gap-4 min-h-[84px] transition-all">
+          ${OPTION_STYLES[idx].shape}
+          <span class="font-extrabold text-lg sm:text-xl leading-snug">${escapeHtml(opt)}</span>
+        </div>
+      `).join('');
+
+      showView('view-host-game');
+
+      // Send to participant tabs WITHOUT correctIndex!
+      broadcastHost({
+        type: 'question_started',
+        pin: activeRoom.pin,
+        questionIndex: qIndex,
+        totalQuestions: activeRoom.quiz.questions.length,
+        text: q.text,
+        options: q.options,
+        duration: q.duration,
+        endsAt
+      });
+
+      // Schedule simulated bots to answer realistically
+      Object.values(activeRoom.players).forEach((p) => {
+        if (!p.isBot) return;
+        const delayMs = Math.min(q.duration * 1000 - 800, 1200 + Math.random() * (q.duration * 700));
+        const t = setTimeout(() => {
+          const isSmart = Math.random() < 0.72;
+          const chosen = isSmart ? q.correctIndex : Math.floor(Math.random() * q.options.length);
+          recordPlayerAnswer(p.id, qIndex, chosen);
+        }, delayMs);
+        botTimeouts.push(t);
+      });
+
+      // Start countdown
+      timerInterval = setInterval(() => {
+        const remMs = Math.max(0, endsAt - Date.now());
+        const remSec = Math.ceil(remMs / 1000);
+        const pct = (remMs / (q.duration * 1000)) * 100;
+        const txt = document.getElementById('host-timer-text');
+        const bar = document.getElementById('host-timer-bar');
+        txt.textContent = remSec;
+        bar.style.width = pct + '%';
+        if (remSec <= 5 && remSec > 0) {
+          bar.className = 'h-full bg-rose-600 transition-all duration-100';
+          txt.classList.add('timer-urgent');
+        } else {
+          bar.className = 'h-full bg-blue-600 transition-all duration-100';
+          txt.classList.remove('timer-urgent');
+        }
+        if (remMs <= 0) {
+          hostRevealQuestion();
+        }
+      }, 100);
+    }
+
+    function recordPlayerAnswer(playerId, qIndex, optIndex) {
+      if (!activeRoom || activeRoom.state !== 'question') return false;
+      if (qIndex !== activeRoom.currentQuestionIndex) return false;
+      const p = activeRoom.players[playerId];
+      if (!p || p.answers[qIndex]) return false;
+
+      const q = activeRoom.quiz.questions[qIndex];
+      const durationMs = q.duration * 1000;
+      const elapsedMs = Math.max(0, Date.now() - activeRoom.questionStartedAt);
+      const isCorrect = optIndex === q.correctIndex;
+      let points = 0;
+      if (isCorrect) {
+        const ratio = Math.max(0, Math.min(1, (durationMs - elapsedMs) / durationMs));
+        points = Math.round(500 + 500 * ratio);
+        p.score += points;
+        p.correctCount++;
+      } else {
+        p.wrongCount++;
+      }
+      p.answers[qIndex] = { optionIndex: optIndex, isCorrect, points };
+      updateHostAnswerProgress();
+
+      const totalPlayers = Object.keys(activeRoom.players).length;
+      const answeredCount = Object.values(activeRoom.players).filter((pl) => !!pl.answers[qIndex]).length;
+      if (totalPlayers > 0 && answeredCount >= totalPlayers) {
+        hostRevealQuestion();
+      }
+      return true;
+    }
+
+    function updateHostAnswerProgress() {
+      const qIndex = activeRoom.currentQuestionIndex;
+      const totalPlayers = Object.keys(activeRoom.players).length;
+      const answered = Object.values(activeRoom.players).filter((p) => p.answers[qIndex] && p.answers[qIndex].optionIndex !== null).length;
+      document.getElementById('host-answer-count').textContent = `${answered} / ${totalPlayers}`;
+    }
+
+    function getHostLeaderboard() {
+      return Object.values(activeRoom.players)
+        .map((p) => ({
+          id: p.id, name: p.name, score: p.score,
+          correctCount: p.correctCount, wrongCount: p.wrongCount, unansweredCount: p.unansweredCount
+        }))
+        .sort((a, b) => b.score - a.score || b.correctCount - a.correctCount || a.name.localeCompare(b.name));
+    }
+
+    function hostRevealQuestion() {
+      if (!activeRoom || activeRoom.state !== 'question') return;
+      clearTimers();
+      activeRoom.state = 'reveal';
+      const qIndex = activeRoom.currentQuestionIndex;
+      const q = activeRoom.quiz.questions[qIndex];
+
+      // Mark unanswered
+      Object.values(activeRoom.players).forEach((p) => {
+        if (!p.answers[qIndex]) {
+          p.answers[qIndex] = { optionIndex: null, isCorrect: false, points: 0 };
+          p.unansweredCount++;
+        }
+      });
+
+      // Highlight correct option
+      q.options.forEach((_, idx) => {
+        const card = document.getElementById(`host-opt-${idx}`);
+        if (!card) return;
+        if (idx === q.correctIndex) card.classList.add('opt-correct-ring');
+        else card.classList.add('opt-disabled');
+      });
+
+      // Distribution bars
+      const counts = [0, 0, 0, 0];
+      Object.values(activeRoom.players).forEach((p) => {
+        const a = p.answers[qIndex];
+        if (a && a.optionIndex !== null) counts[a.optionIndex]++;
+      });
+      const maxC = Math.max(1, ...counts);
+      document.getElementById('host-dist-bars').innerHTML = counts.map((c, idx) => `
+        <div class="flex flex-col items-center justify-end h-full">
+          <span class="text-xs font-black text-slate-800 mb-1">${c}</span>
+          <div class="w-full rounded-t-xl transition-all duration-500 ${idx === q.correctIndex ? 'ring-2 ring-emerald-500' : ''}"
+            style="height:${Math.max(10, (c / maxC) * 100)}%; background:${OPTION_STYLES[idx].color}"></div>
+          <span class="text-xs font-extrabold mt-1 text-slate-600">${OPTION_STYLES[idx].label} ${idx === q.correctIndex ? '✓' : ''}</span>
+        </div>
+      `).join('');
+
+      const lb = getHostLeaderboard();
+      document.getElementById('host-mini-leaderboard').innerHTML = lb.slice(0, 5).map((p, i) => `
+        <div class="flex items-center justify-between px-4 py-2 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="flex items-center gap-3">
+            <span class="w-6 h-6 rounded-full bg-blue-700 text-white text-xs font-black flex items-center justify-center">${i + 1}</span>
+            <span class="font-bold text-slate-800">${escapeHtml(p.name)}</span>
+          </div>
+          <span class="font-black text-blue-950">${p.score.toLocaleString('id-ID')}</span>
+        </div>
+      `).join('');
+
+      document.getElementById('host-reveal-panel').classList.remove('hidden');
+      document.getElementById('btn-host-reveal-now').classList.add('hidden');
+      const nextBtn = document.getElementById('btn-host-next');
+      nextBtn.classList.remove('hidden');
+      const isLast = qIndex >= activeRoom.quiz.questions.length - 1;
+      nextBtn.innerHTML = isLast
+        ? 'Lihat Podium Akhir <i data-lucide="trophy" class="w-5 h-5"></i>'
+        : 'Pertanyaan Berikutnya <i data-lucide="arrow-right" class="w-5 h-5"></i>';
+      if (window.lucide) lucide.createIcons();
+
+      // Send individual results to player tabs (without leaking answer key!)
+      Object.values(activeRoom.players).forEach((p) => {
+        if (p.isBot) return;
+        const a = p.answers[qIndex];
+        const rank = lb.findIndex((item) => item.id === p.id) + 1;
+        broadcastHost({
+          type: 'question_result',
+          pin: activeRoom.pin,
+          playerId: p.id,
+          answered: a.optionIndex !== null,
+          isCorrect: a.isCorrect,
+          pointsEarned: a.points,
+          totalScore: p.score,
+          rank,
+          totalPlayers: lb.length
+        });
+      });
+    }
+
+    function hostFinishGame() {
+      if (!activeRoom) return;
+      clearTimers();
+      activeRoom.state = 'finished';
+      const leaderboard = getHostLeaderboard();
+      const answerKey = activeRoom.quiz.questions.map((q, i) => ({
+        index: i,
+        text: q.text,
+        correctLabel: OPTION_STYLES[q.correctIndex].label,
+        correctText: q.options[q.correctIndex]
+      }));
+
+      broadcastHost({
+        type: 'game_finished',
+        pin: activeRoom.pin,
+        quizTitle: activeRoom.quiz.title,
+        leaderboard,
+        answerKey
+      });
+
+      renderResultsView({
+        quizTitle: activeRoom.quiz.title,
+        leaderboard,
+        answerKey,
+        personal: null
+      });
+    }
+
+    // =========================================================================
+    // RESULTS VIEW (SHARED)
+    // =========================================================================
+    function renderResultsView({ quizTitle, leaderboard, answerKey, personal }) {
+      playSfx('fanfare');
+      fireConfetti();
+      document.getElementById('results-title').textContent = quizTitle;
+      document.getElementById('results-player-total').textContent = `${leaderboard.length} Peserta`;
+
+      // Personal card for player
+      const pfCard = document.getElementById('player-final-card');
+      if (personal) {
+        pfCard.classList.remove('hidden');
+        document.getElementById('pf-rank').textContent = `#${personal.rank}`;
+        document.getElementById('pf-name').textContent = personal.name;
+        document.getElementById('pf-score').textContent = personal.score.toLocaleString('id-ID');
+        document.getElementById('pf-correct').textContent = personal.correctCount;
+        document.getElementById('pf-wrong').textContent = personal.wrongCount + (personal.unansweredCount || 0);
+      } else {
+        pfCard.classList.add('hidden');
+      }
+
+      // Podium 2nd - 1st - 3rd
+      const podiumOrder = [
+        { item: leaderboard[1], rank: 2, height: 'h-28', bg: 'bg-slate-300 text-slate-900', medal: '🥈' },
+        { item: leaderboard[0], rank: 1, height: 'h-36', bg: 'bg-yellow-400 text-yellow-950', medal: '🥇' },
+        { item: leaderboard[2], rank: 3, height: 'h-24', bg: 'bg-amber-600 text-white', medal: '🥉' }
+      ];
+      document.getElementById('podium-container').innerHTML = podiumOrder.map((slot) => {
+        if (!slot.item) return '';
+        return `
+          <div class="flex flex-col items-center w-24 sm:w-32 anim-pop">
+            <div class="text-2xl sm:text-3xl mb-1">${slot.medal}</div>
+            <div class="font-extrabold text-xs sm:text-sm text-slate-900 text-center truncate w-full mb-1">${escapeHtml(slot.item.name)}</div>
+            <div class="text-[11px] font-bold text-blue-700 mb-2">${slot.item.score.toLocaleString('id-ID')} poin</div>
+            <div class="w-full ${slot.height} ${slot.bg} rounded-t-2xl shadow-lg flex items-start justify-center pt-3 font-black text-2xl sm:text-3xl">${slot.rank}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('results-tbody').innerHTML = leaderboard.map((p, idx) => `
+        <tr class="${personal && p.id === personal.id ? 'bg-blue-50 font-bold' : ''}">
+          <td class="px-5 py-3 font-black text-blue-950">${idx + 1}</td>
+          <td class="px-5 py-3 font-bold text-slate-900">${escapeHtml(p.name)}</td>
+          <td class="px-5 py-3 text-center font-bold text-emerald-600">${p.correctCount}</td>
+          <td class="px-5 py-3 text-center font-bold text-rose-500">${p.wrongCount + (p.unansweredCount || 0)}</td>
+          <td class="px-5 py-3 text-right font-black text-slate-900">${p.score.toLocaleString('id-ID')}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('results-answer-key').innerHTML = answerKey.map((item) => `
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="text-sm font-bold text-slate-800">${item.index + 1}. ${escapeHtml(item.text)}</div>
+          <span class="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-extrabold shrink-0">
+            ${item.correctLabel}: ${escapeHtml(item.correctText)}
+          </span>
+        </div>
+      `).join('');
+
+      document.getElementById('btn-results-replay').classList.toggle('hidden', role !== 'host');
+      showView('view-results');
+    }
+
+    // =========================================================================
+    // PLAYER: JOIN & PLAY (VIA BROADCAST CHANNEL)
+    // =========================================================================
+    function handleJoinSubmit(e) {
+      e.preventDefault();
+      const pin = document.getElementById('input-join-pin').value.trim();
+      const name = document.getElementById('input-join-name').value.trim();
+      if (!/^\d{6}$/.test(pin)) return showToast('Masukkan kode PIN 6 digit yang valid.', 'error');
+      if (!name) return showToast('Masukkan nama peserta terlebih dahulu.', 'error');
+
+      role = 'player';
+      const playerId = 'pl-' + Math.random().toString(36).slice(2, 9);
+      playerSession = { pin, playerId, name, score: 0, locked: false, currentQuestionIndex: -1 };
+
+      // If host is in the same tab (not typical) or another tab via BroadcastChannel:
+      if (channel) {
+        channel.postMessage({ source: 'player', type: 'join', pin, playerId, name });
+      }
+      document.getElementById('pw-name').textContent = name;
+      document.getElementById('pw-pin').textContent = pin;
+      showView('view-player-wait');
+      showToast('Permintaan gabung terkirim! Pastikan Host membuka room di tab lain.', 'info');
+    }
+
+    if (channel) {
+      channel.onmessage = (evt) => {
+        const msg = evt.data;
+        if (!msg) return;
+
+        // Host receives player events
+        if (role === 'host' && activeRoom && msg.source === 'player' && msg.pin === activeRoom.pin) {
+          if (msg.type === 'join' && activeRoom.state === 'lobby') {
+            if (!activeRoom.players[msg.playerId]) {
+              activeRoom.players[msg.playerId] = {
+                id: msg.playerId, name: msg.name, isBot: false,
+                score: 0, correctCount: 0, wrongCount: 0, unansweredCount: 0, answers: {}
+              };
+              playSfx('join');
+              renderLobbyPlayers();
+              broadcastHost({ type: 'join_ack', pin: activeRoom.pin, playerId: msg.playerId });
+            }
+          } else if (msg.type === 'submit_answer') {
+            recordPlayerAnswer(msg.playerId, msg.questionIndex, msg.optionIndex);
+          }
+        }
+
+        // Player receives host events
+        if (role === 'player' && playerSession && msg.source === 'host' && msg.pin === playerSession.pin) {
+          if (msg.type === 'join_ack' && msg.playerId === playerSession.playerId) {
+            playSfx('join');
+            showToast('Berhasil bergabung ke room!', 'success');
+          } else if (msg.type === 'question_started') {
+            playerShowQuestion(msg);
+          } else if (msg.type === 'question_result' && msg.playerId === playerSession.playerId) {
+            playerShowResult(msg);
+          } else if (msg.type === 'game_finished') {
+            clearTimers();
+            const me = msg.leaderboard.find((p) => p.id === playerSession.playerId);
+            const rank = msg.leaderboard.findIndex((p) => p.id === playerSession.playerId) + 1;
+            renderResultsView({
+              quizTitle: msg.quizTitle,
+              leaderboard: msg.leaderboard,
+              answerKey: msg.answerKey,
+              personal: me ? { ...me, rank } : null
+            });
+          } else if (msg.type === 'room_closed') {
+            clearTimers();
+            showToast('Host telah menutup ruang kuis.', 'warning');
+            role = null;
+            playerSession = null;
+            showView('view-home');
+          }
+        }
+      };
+    }
+
+    function playerShowQuestion(data) {
+      clearTimers();
+      playerSession.locked = false;
+      playerSession.currentQuestionIndex = data.questionIndex;
+
+      document.getElementById('pg-badge').textContent = `Soal ${data.questionIndex + 1} / ${data.totalQuestions}`;
+      document.getElementById('pg-text').textContent = data.text;
+      document.getElementById('pg-score').textContent = `${playerSession.score.toLocaleString('id-ID')} poin`;
+      document.getElementById('pg-status-card').classList.add('hidden');
+      const opts = document.getElementById('pg-options');
+      opts.classList.remove('hidden');
+      opts.innerHTML = data.options.map((opt, idx) => `
+        <button data-p-opt="${idx}" class="btn-3d ${OPTION_STYLES[idx].cls} text-white rounded-2xl p-5 sm:p-7 flex items-center gap-4 text-left min-h-[88px]">
+          ${OPTION_STYLES[idx].shape}
+          <span class="font-extrabold text-lg sm:text-xl leading-snug">${escapeHtml(opt)}</span>
+        </button>
+      `).join('');
+
+      opts.querySelectorAll('[data-p-opt]').forEach((btn) => {
+        btn.onclick = () => {
+          if (playerSession.locked) return;
+          const optIdx = Number(btn.dataset.pOpt);
+          playerSession.locked = true;
+          if (channel) {
+            channel.postMessage({
+              source: 'player', type: 'submit_answer',
+              pin: playerSession.pin, playerId: playerSession.playerId,
+              questionIndex: data.questionIndex, optionIndex: optIdx
+            });
+          }
+          opts.querySelectorAll('button').forEach((b, i) => {
+            b.disabled = true;
+            if (i === optIdx) b.classList.add('opt-selected');
+            else b.classList.add('opt-disabled');
+          });
+          const card = document.getElementById('pg-status-card');
+          card.className = 'rounded-3xl p-6 text-center shadow-lg anim-pop bg-blue-700 text-white';
+          document.getElementById('pg-status-icon').className = 'w-14 h-14 mx-auto rounded-full bg-white/20 flex items-center justify-center mb-2';
+          document.getElementById('pg-status-icon').innerHTML = '<i data-lucide="lock" class="w-7 h-7"></i>';
+          document.getElementById('pg-status-title').textContent = 'Jawaban Terkunci!';
+          document.getElementById('pg-status-sub').textContent = 'Menunggu waktu habis & hasil dari Host...';
+          if (window.lucide) lucide.createIcons();
+        };
+      });
+
+      showView('view-player-game');
+
+      timerInterval = setInterval(() => {
+        const remMs = Math.max(0, data.endsAt - Date.now());
+        const remSec = Math.ceil(remMs / 1000);
+        document.getElementById('pg-timer').textContent = `${remSec}d`;
+        const bar = document.getElementById('pg-timer-bar');
+        bar.style.width = `${(remMs / (data.duration * 1000)) * 100}%`;
+        bar.className = remSec <= 5 ? 'h-full bg-rose-600 transition-all duration-100' : 'h-full bg-blue-600 transition-all duration-100';
+      }, 100);
+    }
+
+    function playerShowResult(res) {
+      clearTimers();
+      playerSession.score = res.totalScore;
+      document.getElementById('pg-score').textContent = `${res.totalScore.toLocaleString('id-ID')} poin`;
+      document.getElementById('pg-options').classList.add('hidden');
+
+      const card = document.getElementById('pg-status-card');
+      const icon = document.getElementById('pg-status-icon');
+      if (!res.answered) {
+        playSfx('wrong');
+        card.className = 'rounded-3xl p-8 text-center shadow-xl anim-shake bg-amber-500 text-white';
+        icon.className = 'w-16 h-16 mx-auto rounded-full bg-white/25 flex items-center justify-center mb-3';
+        icon.innerHTML = '<i data-lucide="clock" class="w-9 h-9"></i>';
+        document.getElementById('pg-status-title').textContent = 'Waktu Habis! (+0)';
+        document.getElementById('pg-status-sub').textContent = `Peringkat sementara #${res.rank} dari ${res.totalPlayers}`;
+      } else if (res.isCorrect) {
+        playSfx('correct');
+        fireConfetti();
+        card.className = 'rounded-3xl p-8 text-center shadow-xl anim-pop bg-emerald-600 text-white';
+        icon.className = 'w-16 h-16 mx-auto rounded-full bg-white/25 flex items-center justify-center mb-3';
+        icon.innerHTML = '<i data-lucide="check" class="w-9 h-9"></i>';
+        document.getElementById('pg-status-title').textContent = `Benar! +${res.pointsEarned} poin`;
+        document.getElementById('pg-status-sub').textContent = `Peringkat sementara #${res.rank} dari ${res.totalPlayers}`;
+      } else {
+        playSfx('wrong');
+        card.className = 'rounded-3xl p-8 text-center shadow-xl anim-shake bg-rose-600 text-white';
+        icon.className = 'w-16 h-16 mx-auto rounded-full bg-white/25 flex items-center justify-center mb-3';
+        icon.innerHTML = '<i data-lucide="x" class="w-9 h-9"></i>';
+        document.getElementById('pg-status-title').textContent = 'Belum Tepat (+0)';
+        document.getElementById('pg-status-sub').textContent = `Peringkat sementara #${res.rank} dari ${res.totalPlayers}`;
+      }
+      card.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // EVENT BINDINGS
+    // =========================================================================
+    document.getElementById('btn-toggle-sound').onclick = () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('icon-sound').setAttribute('data-lucide', soundEnabled ? 'volume-2' : 'volume-x');
+      if (window.lucide) lucide.createIcons();
+    };
+
+    const goHome = () => {
+      clearTimers();
+      if (role === 'host' && activeRoom) {
+        broadcastHost({ type: 'room_closed', pin: activeRoom.pin });
+        activeRoom = null;
+      }
+      role = null;
+      playerSession = null;
+      showView('view-home');
+    };
+    document.getElementById('btn-brand-home').onclick = goHome;
+    document.getElementById('btn-nav-home').onclick = goHome;
+    document.getElementById('btn-results-home').onclick = goHome;
+
+    document.getElementById('form-join-room').onsubmit = handleJoinSubmit;
+
+    document.getElementById('btn-enter-host').onclick = () => {
+      role = 'host';
+      renderDashboard();
+      showView('view-host-dashboard');
+    };
+
+    document.getElementById('btn-new-quiz').onclick = startNewQuiz;
+    document.getElementById('btn-empty-new-quiz').onclick = startNewQuiz;
+    document.getElementById('btn-editor-back').onclick = () => { renderDashboard(); showView('view-host-dashboard'); };
+    document.getElementById('btn-add-question').onclick = () => { editingQuiz.questions.push(createBlankQuestion()); renderEditor(); };
+    document.getElementById('btn-save-quiz').onclick = saveEditingQuiz;
+
+    document.getElementById('btn-copy-pin').onclick = () => {
+      const pin = document.getElementById('lobby-pin').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(pin).then(() => showToast('Kode PIN disalin!', 'success')).catch(() => fallbackCopy(pin));
+      } else fallbackCopy(pin);
+    };
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('Kode PIN disalin!', 'success'); } catch (_) {}
+      ta.remove();
+    }
+
+    document.getElementById('btn-add-bot').onclick = addBotPlayer;
+    document.getElementById('btn-start-quiz').onclick = hostStartQuiz;
+    document.getElementById('btn-close-room').onclick = async () => {
+      const ok = await openConfirm('Tutup Room?', 'Semua peserta akan dikeluarkan dari sesi ini.');
+      if (!ok) return;
+      broadcastHost({ type: 'room_closed', pin: activeRoom.pin });
+      activeRoom = null;
+      renderDashboard();
+      showView('view-host-dashboard');
+    };
+
+    document.getElementById('btn-host-reveal-now').onclick = hostRevealQuestion;
+    document.getElementById('btn-host-next').onclick = () => {
+      const next = activeRoom.currentQuestionIndex + 1;
+      if (next >= activeRoom.quiz.questions.length) hostFinishGame();
+      else hostShowQuestion(next);
+    };
+    document.getElementById('btn-host-end-early').onclick = async () => {
+      const ok = await openConfirm('Akhiri Kuis Sekarang?', 'Kuis akan langsung ditutup dan menampilkan leaderboard akhir.');
+      if (ok) hostFinishGame();
+    };
+    document.getElementById('btn-results-replay').onclick = () => {
+      if (activeRoom) createHostRoom(activeRoom.quiz.id);
+      else { renderDashboard(); showView('view-host-dashboard'); }
+    };
+
+    // Init icons on load
+    if (window.lucide) lucide.createIcons();
+    showView('view-home');
+  </script>
+</body>
+</html>
