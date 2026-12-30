@@ -8,6 +8,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <style>
     :root {
       --brand-primary: #4f46e5;
@@ -102,8 +104,165 @@
     /* =====================================================================
        1. UTILITIES, SOUND EFFECTS & PERSISTENCE
     ===================================================================== */
-    const STORAGE_KEY = 'kuisku_platform_v1';
+    const STORAGE_KEY = 'kuisku_platform_v2_clean';
+    const FB_CONFIG_KEY = 'kuisku_firebase_config_v1';
     const CHANNEL_NAME = 'kuisku_live_sync_v1';
+
+    /* =====================================================================
+       TEMPEL KONFIGURASI FIREBASE REALTIME DATABASE ANDA DI SINI
+       (Opsional: bisa juga diatur langsung dari menu Branding & Tema)
+    ===================================================================== */
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      databaseURL: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    const CloudDB = {
+      app: null,
+      db: null,
+      connected: false,
+      activeRef: null,
+      activePin: null,
+      getSavedConfig() {
+        if (DEFAULT_FIREBASE_CONFIG.databaseURL && DEFAULT_FIREBASE_CONFIG.apiKey) {
+          return DEFAULT_FIREBASE_CONFIG;
+        }
+        try {
+          const raw = localStorage.getItem(FB_CONFIG_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return null;
+      },
+      saveConfig(cfg) {
+        try {
+          localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(cfg));
+        } catch (e) {}
+        return this.init(cfg);
+      },
+      clearConfig() {
+        try { localStorage.removeItem(FB_CONFIG_KEY); } catch (e) {}
+        this.unsubscribeRoom();
+        this.connected = false;
+        this.db = null;
+        this.app = null;
+      },
+      init(overrideCfg = null) {
+        const cfg = overrideCfg || this.getSavedConfig();
+        if (!cfg || !cfg.databaseURL || !cfg.apiKey) {
+          this.connected = false;
+          this.db = null;
+          return false;
+        }
+        if (typeof firebase === 'undefined' || !firebase.initializeApp || !firebase.database) {
+          this.connected = false;
+          return false;
+        }
+        try {
+          if (firebase.apps && firebase.apps.length) {
+            this.app = firebase.apps[0];
+          } else {
+            this.app = firebase.initializeApp(cfg);
+          }
+          this.db = firebase.database();
+          this.db.ref('.info/connected').on('value', (snap) => {
+            const wasConnected = this.connected;
+            this.connected = !!snap.val();
+            if (wasConnected !== this.connected && typeof render === 'function') {
+              render();
+            }
+          });
+          return true;
+        } catch (e) {
+          this.connected = false;
+          this.db = null;
+          return false;
+        }
+      },
+      sanitize(obj) {
+        return JSON.parse(JSON.stringify(obj, (_, v) => (v === undefined ? null : v)));
+      },
+      participantsArrayToMap(list) {
+        const map = {};
+        (list || []).forEach(p => {
+          const pid = p.id || uid('p');
+          map[pid] = { ...p, id: pid };
+        });
+        return map;
+      },
+      participantsMapToArray(val) {
+        if (!val) return [];
+        if (Array.isArray(val)) return val.filter(Boolean);
+        return Object.values(val).filter(Boolean);
+      },
+      async pushRoom(room) {
+        if (!this.db || !room || !room.pin) return;
+        try {
+          const payload = this.sanitize({
+            ...room,
+            participants: this.participantsArrayToMap(room.participants),
+            updatedAt: Date.now()
+          });
+          await this.db.ref('rooms/' + room.pin).set(payload);
+        } catch (e) {}
+      },
+      async updateRoomFields(pin, fields) {
+        if (!this.db || !pin) return;
+        try {
+          await this.db.ref('rooms/' + pin).update(this.sanitize({ ...fields, updatedAt: Date.now() }));
+        } catch (e) {}
+      },
+      async upsertParticipant(pin, participant) {
+        if (!this.db || !pin || !participant) return;
+        const pid = participant.id || uid('p');
+        participant.id = pid;
+        try {
+          await this.db.ref('rooms/' + pin + '/participants/' + pid).set(this.sanitize(participant));
+        } catch (e) {}
+      },
+      async fetchRoom(pin) {
+        if (!this.db || !pin) return null;
+        try {
+          const snap = await this.db.ref('rooms/' + pin).once('value');
+          const data = snap.val();
+          if (!data) return null;
+          data.participants = this.participantsMapToArray(data.participants);
+          return data;
+        } catch (e) {
+          return null;
+        }
+      },
+      subscribeRoom(pin, onData) {
+        this.unsubscribeRoom();
+        if (!this.db || !pin) return;
+        this.activePin = pin;
+        this.activeRef = this.db.ref('rooms/' + pin);
+        this.activeRef.on('value', (snap) => {
+          const data = snap.val();
+          if (!data) return;
+          data.participants = this.participantsMapToArray(data.participants);
+          onData(data);
+        });
+      },
+      unsubscribeRoom() {
+        if (this.activeRef) {
+          try { this.activeRef.off(); } catch (e) {}
+          this.activeRef = null;
+          this.activePin = null;
+        }
+      }
+    };
+
+    function cloudBadgeHtml() {
+      if (CloudDB.connected) {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700" title="Firebase Realtime Database terhubung"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>Cloud Live</span>`;
+      }
+      return `<button onclick="App.navigate('branding')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 hover:bg-amber-200 transition" title="Klik untuk menghubungkan Firebase Realtime Database"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Mode Lokal</button>`;
+    }
     let liveChannel = null;
     try {
       if (typeof BroadcastChannel !== 'undefined') {
@@ -303,206 +462,10 @@
           { id: 'u_host2', name: 'Siti Rahma', email: 'siti@perusahaan.id', role: 'host', avatar: '🎓', active: true }
         ],
         currentUser: { id: 'u_super', name: 'Nadia Pratama', email: 'nadia@perusahaan.id', role: 'super_admin', avatar: '👑' },
-        quizzes: [
-          {
-            id: q1Id,
-            title: 'Onboarding Karyawan Baru 2026',
-            description: 'Pengenalan budaya kerja, nilai inti perusahaan, dan standar operasional dasar untuk tim baru.',
-            category: 'Training Karyawan',
-            difficulty: 'Mudah',
-            status: 'published',
-            shuffleQuestions: false,
-            shuffleOptions: false,
-            maxAttempts: 2,
-            timeLimitMinutes: 10,
-            plays: 14,
-            updatedAt: '2026-12-28',
-            createdBy: 'Nadia Pratama',
-            questions: [
-              {
-                id: 'qq_101', type: 'multiple_choice',
-                text: 'Manakah nilai inti perusahaan yang menekankan keterbukaan dalam memberi dan menerima umpan balik?',
-                options: ['Kolaborasi & Transparansi', 'Individualisme', 'Kompetisi Tertutup', 'Birokrasi Panjang'],
-                correctAnswer: 0, points: 1000, timer: 20, image: '',
-                explanation: 'Transparansi membangun kepercayaan antar tim dan mempercepat perbaikan kerja.'
-              },
-              {
-                id: 'qq_102', type: 'true_false',
-                text: 'Karyawan baru wajib menyelesaikan modul keamanan informasi dalam 30 hari pertama bekerja.',
-                options: ['Benar', 'Salah'],
-                correctAnswer: 0, points: 800, timer: 15, image: '',
-                explanation: 'Modul keamanan wajib diselesaikan sejak bulan pertama untuk melindungi data perusahaan.'
-              },
-              {
-                id: 'qq_103', type: 'multiple_select',
-                text: 'Pilih saluran resmi yang digunakan perusahaan untuk komunikasi proyek harian:',
-                options: ['Workspace Chat Internal', 'Email Perusahaan', 'Akun Pribadi Medsos', 'Papan Tugas Proyek'],
-                correctAnswer: [0, 1, 3], points: 1200, timer: 25, image: '',
-                explanation: 'Semua diskusi kerja disimpan di saluran resmi agar dokumentasi aman dan mudah dilacak.'
-              },
-              {
-                id: 'qq_104', type: 'fill_blank',
-                text: 'Rapat singkat harian berdurasi maksimal 15 menit dalam tim agile disebut Daily _____.',
-                options: [],
-                correctAnswer: 'Standup', points: 1000, timer: 20, image: '',
-                explanation: 'Daily Standup fokus pada progres kemarin, rencana hari ini, dan kendala.'
-              },
-              {
-                id: 'qq_105', type: 'matching',
-                text: 'Cocokkan divisi dengan tanggung jawab utamanya:',
-                pairs: [
-                  { left: 'People & HR', right: 'Rekrutmen & pelatihan' },
-                  { left: 'IT Security', right: 'Perlindungan data & akses' },
-                  { left: 'Finance', right: 'Anggaran & pelaporan biaya' }
-                ],
-                points: 1500, timer: 30, image: '',
-                explanation: 'Setiap divisi saling terhubung untuk mendukung operasional perusahaan.'
-              },
-              {
-                id: 'qq_106', type: 'polling',
-                text: 'Format sesi onboarding mana yang paling membantu Anda memahami materi?',
-                options: ['Kuis Interaktif Live', 'Video Pendek', 'Diskusi Studi Kasus', 'Buku Panduan Digital'],
-                correctAnswer: null, points: 500, timer: 15, image: '',
-                explanation: 'Polling membantu tim HR menyesuaikan metode pelatihan berikutnya.'
-              }
-            ]
-          },
-          {
-            id: q2Id,
-            title: 'Kesadaran Keamanan Siber Dasar',
-            description: 'Uji kepekaan terhadap email phishing, kata sandi kuat, dan keamanan perangkat saat bekerja hybrid.',
-            category: 'Keamanan & IT',
-            difficulty: 'Sedang',
-            status: 'published',
-            shuffleQuestions: true,
-            shuffleOptions: false,
-            maxAttempts: 3,
-            timeLimitMinutes: 15,
-            plays: 22,
-            updatedAt: '2026-12-27',
-            createdBy: 'Budi Santoso',
-            questions: [
-              {
-                id: 'qq_201', type: 'image_based',
-                text: 'Anda menerima email mendesak meminta verifikasi password dari domain mencurigakan "hr-perusahaan-cek.xyz". Apa tindakan paling tepat?',
-                options: ['Laporkan sebagai Phishing', 'Klik link untuk memeriksa', 'Balas menanyakan pengirim', 'Teruskan ke semua rekan'],
-                correctAnswer: 0, points: 1200, timer: 20,
-                image: svgImagePlaceholder('Waspada Email Phishing!', '#e11d48', '🛡️'),
-                explanation: 'Domain eksternal yang mendesak verifikasi kredensial adalah ciri khas phishing.'
-              },
-              {
-                id: 'qq_202', type: 'short_answer',
-                text: 'Sebutkan kepanjangan atau nama teknologi keamanan yang meminta kode verifikasi kedua setelah password (contoh: 2FA / OTP).',
-                options: [],
-                correctAnswer: '2fa,two factor,multi factor,mfa,otp,autentikasi dua faktor', points: 1000, timer: 25, image: '',
-                explanation: '2FA / MFA / OTP memberikan lapisan perlindungan tambahan jika password bocor.'
-              },
-              {
-                id: 'qq_203', type: 'true_false',
-                text: 'Menggunakan Wi-Fi publik tanpa VPN aman untuk mengakses dashboard keuangan perusahaan.',
-                options: ['Benar', 'Salah'],
-                correctAnswer: 1, points: 900, timer: 15, image: '',
-                explanation: 'Wi-Fi publik rentan penyadapan; selalu gunakan VPN perusahaan.'
-              },
-              {
-                id: 'qq_204', type: 'multiple_choice',
-                text: 'Berapa panjang minimal password yang direkomendasikan standar keamanan modern?',
-                options: ['6 karakter', '8 karakter', '12+ karakter kombinasi', 'Tanggal lahir saja'],
-                correctAnswer: 2, points: 1000, timer: 20, image: '',
-                explanation: 'Password 12+ karakter atau passphrase jauh lebih tahan terhadap serangan brute force.'
-              }
-            ]
-          },
-          {
-            id: q3Id,
-            title: 'Ice Breaking Jumat Seru',
-            description: 'Kuis ringan penuh tawa untuk membuka rapat mingguan atau acara town hall perusahaan.',
-            category: 'Ice Breaking',
-            difficulty: 'Mudah',
-            status: 'draft',
-            shuffleQuestions: false,
-            shuffleOptions: false,
-            maxAttempts: 5,
-            timeLimitMinutes: 5,
-            plays: 9,
-            updatedAt: '2026-12-25',
-            createdBy: 'Siti Rahma',
-            questions: [
-              {
-                id: 'qq_301', type: 'multiple_choice',
-                text: 'Hewan apa yang terkenal memiliki tidur siang paling lama dalam sehari?',
-                options: ['Koala', 'Cheetah', 'Lumba-lumba', 'Elang'],
-                correctAnswer: 0, points: 1000, timer: 15, image: '',
-                explanation: 'Koala bisa tidur hingga 18–22 jam sehari karena diet daun eukaliptus rendah energi.'
-              },
-              {
-                id: 'qq_302', type: 'polling',
-                text: 'Tim mana Anda saat rapat pagi hari?',
-                options: ['Tim Kopi Hitam', 'Tim Teh Hangat', 'Tim Air Putih', 'Tim Belum Bangun Penuh'],
-                correctAnswer: null, points: 500, timer: 12, image: '',
-                explanation: 'Tidak ada jawaban benar atau salah—selamat beraktivitas!'
-              }
-            ]
-          }
-        ],
-        questionBank: [
-          {
-            id: 'qb_1', category: 'Training Karyawan', difficulty: 'Mudah', type: 'multiple_choice',
-            text: 'Apa langkah pertama saat menemukan kendala teknis yang menghambat pekerjaan?',
-            options: ['Catat detail error & lapor tiket IT', 'Abaikan hingga minggu depan', 'Matikan komputer terus-menerus', 'Tebak password admin'],
-            correctAnswer: 0, points: 1000, timer: 20, image: '',
-            explanation: 'Tiket lengkap dengan screenshot mempercepat penanganan tim IT.'
-          },
-          {
-            id: 'qb_2', category: 'Keamanan & IT', difficulty: 'Sedang', type: 'true_false',
-            text: 'Menempelkan catatan password di monitor komputer diperbolehkan selama di ruang kerja sendiri.',
-            options: ['Benar', 'Salah'],
-            correctAnswer: 1, points: 800, timer: 15, image: '',
-            explanation: 'Gunakan password manager resmi, bukan catatan tempel fisik.'
-          },
-          {
-            id: 'qb_3', category: 'Manajemen Proyek', difficulty: 'Sulit', type: 'multiple_select',
-            text: 'Manakah komponen utama segitiga batasan proyek (Iron Triangle)?',
-            options: ['Ruang Lingkup (Scope)', 'Waktu (Time)', 'Biaya (Cost)', 'Warna Logo'],
-            correctAnswer: [0, 1, 2], points: 1300, timer: 25, image: '',
-            explanation: 'Scope, Time, dan Cost saling memengaruhi kualitas hasil proyek.'
-          }
-        ],
-        sessions: [
-          {
-            id: 'sess_seed_1',
-            pin: '482910',
-            quizId: q2Id,
-            quizTitle: 'Kesadaran Keamanan Siber Dasar',
-            mode: 'Live Game',
-            hostName: 'Budi Santoso',
-            date: '2026-12-28 14:15',
-            participants: [
-              { name: 'Rina Wijaya', avatar: '🦊', score: 3820, correct: 4, wrong: 0, totalTime: 26, answers: [{ q: 'Email Phishing', ok: true, time: 6 }, { q: '2FA/OTP', ok: true, time: 9 }, { q: 'Wi-Fi Publik', ok: true, time: 5 }, { q: 'Panjang Password', ok: true, time: 6 }] },
-              { name: 'Dimas Arya', avatar: '🚀', score: 3140, correct: 3, wrong: 1, totalTime: 34, answers: [{ q: 'Email Phishing', ok: true, time: 8 }, { q: '2FA/OTP', ok: false, time: 14 }, { q: 'Wi-Fi Publik', ok: true, time: 5 }, { q: 'Panjang Password', ok: true, time: 7 }] },
-              { name: 'Putri Melati', avatar: '🐼', score: 2690, correct: 3, wrong: 1, totalTime: 41, answers: [{ q: 'Email Phishing', ok: true, time: 9 }, { q: '2FA/OTP', ok: true, time: 12 }, { q: 'Wi-Fi Publik', ok: false, time: 11 }, { q: 'Panjang Password', ok: true, time: 9 }] },
-              { name: 'Andi Saputra', avatar: '⚡', score: 1950, correct: 2, wrong: 2, totalTime: 45, answers: [{ q: 'Email Phishing', ok: false, time: 12 }, { q: '2FA/OTP', ok: true, time: 15 }, { q: 'Wi-Fi Publik', ok: true, time: 9 }, { q: 'Panjang Password', ok: false, time: 9 }] }
-            ]
-          },
-          {
-            id: 'sess_seed_2',
-            pin: '771204',
-            quizId: q1Id,
-            quizTitle: 'Onboarding Karyawan Baru 2026',
-            mode: 'Assignment',
-            hostName: 'Nadia Pratama',
-            date: '2026-12-26 10:00',
-            participants: [
-              { name: 'Fajar Nugroho', avatar: '🦁', score: 5120, correct: 5, wrong: 0, totalTime: 52, answers: [{ q: 'Nilai inti', ok: true, time: 8 }, { q: 'Modul keamanan', ok: true, time: 7 }, { q: 'Saluran resmi', ok: true, time: 14 }, { q: 'Daily Standup', ok: true, time: 9 }, { q: 'Matching divisi', ok: true, time: 14 }] },
-              { name: 'Ayu Lestari', avatar: '🌸', score: 4230, correct: 4, wrong: 1, totalTime: 61, answers: [{ q: 'Nilai inti', ok: true, time: 9 }, { q: 'Modul keamanan', ok: true, time: 6 }, { q: 'Saluran resmi', ok: false, time: 18 }, { q: 'Daily Standup', ok: true, time: 11 }, { q: 'Matching divisi', ok: true, time: 17 }] }
-            ]
-          }
-        ],
-        activities: [
-          { id: 'act_1', text: 'Budi Santoso menyelesaikan sesi Live "Kesadaran Keamanan Siber Dasar" (4 peserta)', time: '28 Des, 14:30', type: 'session' },
-          { id: 'act_2', text: 'Nadia Pratama menerbitkan kuis "Onboarding Karyawan Baru 2026"', time: '28 Des, 09:10', type: 'quiz' },
-          { id: 'act_3', text: 'Siti Rahma menyimpan draft "Ice Breaking Jumat Seru"', time: '25 Des, 16:42', type: 'draft' }
-        ],
+        quizzes: [],
+        questionBank: [],
+        sessions: [],
+        activities: [],
         activeLiveRoom: null // holds live quiz room state when active
       };
     }
@@ -792,6 +755,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
+                <span class="hidden sm:inline-flex">${cloudBadgeHtml()}</span>
                 <button onclick="App.toggleMute()" title="Suara Efek" class="p-2 rounded-xl border hover:bg-slate-100 transition">
                   <i data-lucide="${AudioFX.muted ? 'volume-x' : 'volume-2'}" class="w-4 h-4"></i>
                 </button>
@@ -812,7 +776,7 @@
 
     function pageTitle() {
       const map = {
-        dashboard: 'Ringkasan Platform',
+        dashboard: 'Dashboard',
         quizzes: 'Kelola Kuis',
         builder: 'Quiz Builder Kustom',
         bank: 'Bank Soal & Import CSV',
@@ -846,9 +810,15 @@
               <p class="text-sm text-white/90 mt-1 max-w-xl">Kelola kuis training, jalankan sesi live dengan PIN unik, atau uji langsung tampilan peserta dari satu workspace.</p>
             </div>
             <div class="flex flex-wrap gap-2.5">
-              <button onclick="App.startLiveFromQuiz('${Store.quizzes[0]?.id || ''}')" class="bg-white text-slate-900 hover:bg-slate-100 px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow transition">
-                <i data-lucide="play" class="w-4 h-4 fill-current"></i> Mulai Live Quiz
-              </button>
+              ${Store.quizzes.length > 0 ? `
+                <button onclick="App.startLiveFromQuiz('${Store.quizzes[0].id}')" class="bg-white text-slate-900 hover:bg-slate-100 px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow transition">
+                  <i data-lucide="play" class="w-4 h-4 fill-current"></i> Mulai Live Quiz
+                </button>
+              ` : `
+                <button onclick="App.createNewQuiz()" class="bg-white text-slate-900 hover:bg-slate-100 px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i> Buat Kuis Pertama
+                </button>
+              `}
               <button onclick="App.navigate('join')" class="bg-white/20 hover:bg-white/30 text-white border border-white/30 px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition">
                 <i data-lucide="gamepad-2" class="w-4 h-4"></i> Gabung PIN
               </button>
@@ -882,7 +852,13 @@
               <h3 class="font-bold text-base mb-1">Kuis Paling Sering Dimainkan</h3>
               <p class="text-xs text-muted mb-4">Klik mulai untuk meluncurkan sesi live</p>
               <div class="space-y-3 flex-1">
-                ${topQuizzes.map((q, idx) => `
+                ${topQuizzes.length === 0 ? `
+                  <div class="h-full flex flex-col items-center justify-center text-center py-8 text-muted">
+                    <div class="text-3xl mb-2">📝</div>
+                    <div class="text-sm font-semibold">Belum ada kuis</div>
+                    <p class="text-xs mt-1">Klik <strong>Buat Kuis</strong> untuk mulai membuat kuis pertama Anda.</p>
+                  </div>
+                ` : topQuizzes.map((q, idx) => `
                   <div class="p-3 rounded-xl surface-muted border flex items-center justify-between gap-2">
                     <div class="min-w-0">
                       <div class="flex items-center gap-2">
@@ -902,7 +878,9 @@
           <div class="surface border rounded-2xl p-5 shadow-sm">
             <h3 class="font-bold text-base mb-3">Riwayat Aktivitas Terbaru</h3>
             <div class="divide-y divide-slate-200/70">
-              ${Store.activities.slice(0, 6).map(a => `
+              ${Store.activities.length === 0 ? `
+                <div class="py-6 text-center text-xs text-muted">Belum ada aktivitas tercatat.</div>
+              ` : Store.activities.slice(0, 6).map(a => `
                 <div class="py-3 flex items-center justify-between gap-4 text-sm">
                   <div class="flex items-center gap-3 min-w-0">
                     <span class="w-2.5 h-2.5 rounded-full shrink-0 ${a.type === 'session' ? 'bg-emerald-500' : a.type === 'quiz' ? 'bg-indigo-500' : 'bg-amber-400'}"></span>
@@ -1558,6 +1536,38 @@
               </button>
             </div>
           </div>
+
+          <div class="lg:col-span-3 surface border rounded-2xl p-6 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="font-bold text-base">Integrasi Firebase Realtime Database (Live Lintas Perangkat)</h2>
+                <p class="text-xs text-muted">Tempel objek <code>firebaseConfig</code> dari Firebase Console agar Host di laptop dan Peserta di HP masing-masing tersinkronisasi real-time.</p>
+              </div>
+              <div>${cloudBadgeHtml()}</div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div class="lg:col-span-2 space-y-2">
+                <label class="block text-xs font-bold">JSON firebaseConfig</label>
+                <textarea id="fb-config-input" rows="5" placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"https://xxxx-default-rtdb.asia-southeast1.firebasedatabase.app","projectId":"...","appId":"..."}' class="w-full px-3 py-2 rounded-xl border text-xs font-mono">${escapeHtml(CloudDB.getSavedConfig() ? JSON.stringify(CloudDB.getSavedConfig(), null, 2) : '')}</textarea>
+                <div class="flex flex-wrap gap-2">
+                  <button onclick="App.saveFirebaseConfig()" class="brand-bg text-white px-4 py-2 rounded-xl text-xs font-bold">Simpan & Hubungkan Firebase</button>
+                  <button onclick="App.clearFirebaseConfig()" class="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-slate-100">Putuskan / Kembali ke Lokal</button>
+                </div>
+              </div>
+              <div class="surface-muted border rounded-xl p-3.5 text-xs space-y-2">
+                <div class="font-bold">Security Rules (Mode Testing/Cepat)</div>
+                <pre class="p-2 rounded-lg bg-slate-900 text-emerald-300 text-[11px] overflow-x-auto">{
+  "rules": {
+    "rooms": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}</pre>
+                <button onclick="App.copyFirebaseRules()" class="w-full py-1.5 rounded-lg border bg-white text-slate-800 font-semibold hover:bg-slate-100">Salin Rules</button>
+              </div>
+            </div>
+          </div>
         </div>
       `;
     }
@@ -1610,7 +1620,7 @@
 
             <div class="mt-5 pt-4 border-t flex items-center justify-between text-xs">
               <button onclick="App.navigate('dashboard')" class="font-semibold text-slate-500 hover:text-slate-800">← Kembali ke Admin</button>
-              <button onclick="App.startSoloMode('${Store.quizzes[0]?.id || ''}', 'practice')" class="font-bold brand-text hover:underline">Coba Latihan Mandiri →</button>
+              ${Store.quizzes.length > 0 ? `<button onclick="App.startSoloMode('${Store.quizzes[0].id}', 'practice')" class="font-bold brand-text hover:underline">Coba Latihan Mandiri →</button>` : ''}
             </div>
           </div>
         </div>
@@ -2467,8 +2477,16 @@
         };
         saveStore();
         broadcastRoom({ type: 'room_updated' });
+        if (CloudDB.db) {
+          CloudDB.pushRoom(Store.activeLiveRoom);
+          CloudDB.subscribeRoom(pin, (remoteRoom) => {
+            if (!Store.activeLiveRoom || Store.activeLiveRoom.pin !== pin) return;
+            Store.activeLiveRoom.participants = remoteRoom.participants || [];
+            if (UI.route === 'live_host') render();
+          });
+        }
         navigate('live_host');
-        toast(`Sesi Live dibuat! PIN: ${pin}`, 'success');
+        toast(`Sesi Live dibuat! PIN: ${pin}${CloudDB.connected ? ' (Cloud Live)' : ' (Mode Lokal)'}`, 'success');
       },
 
       copyPinLink(pin) {
@@ -2495,6 +2513,9 @@
         });
         saveStore();
         broadcastRoom({ type: 'room_updated' });
+        if (CloudDB.db) {
+          room.participants.forEach(p => { if (p.isBot) CloudDB.upsertParticipant(room.pin, p); });
+        }
         toast('4 peserta simulasi masuk ke lobi!', 'success');
         render();
       },
@@ -2508,6 +2529,7 @@
         room.timeLeft = room.questions[room.qIndex].timer || 20;
         saveStore();
         broadcastRoom({ type: 'room_updated' });
+        if (CloudDB.db) CloudDB.updateRoomFields(room.pin, { status: 'question', paused: false, qIndex: room.qIndex, timeLeft: room.timeLeft });
         render();
 
         UI.timerHandle = setInterval(() => {
@@ -2540,6 +2562,10 @@
           }
           saveStore();
           broadcastRoom({ type: 'room_updated' });
+          if (CloudDB.db) {
+            CloudDB.updateRoomFields(r.pin, { timeLeft: r.timeLeft, status: r.status });
+            r.participants.forEach(p => { if (p.isBot) CloudDB.upsertParticipant(r.pin, p); });
+          }
           render();
         }, 1000);
       },
@@ -2549,6 +2575,7 @@
         Store.activeLiveRoom.paused = !Store.activeLiveRoom.paused;
         saveStore();
         broadcastRoom({ type: 'room_updated' });
+        if (CloudDB.db) CloudDB.updateRoomFields(Store.activeLiveRoom.pin, { paused: Store.activeLiveRoom.paused });
         render();
       },
 
@@ -2558,6 +2585,7 @@
         Store.activeLiveRoom.status = 'leaderboard';
         saveStore();
         broadcastRoom({ type: 'room_updated' });
+        if (CloudDB.db) CloudDB.updateRoomFields(Store.activeLiveRoom.pin, { status: 'leaderboard' });
         AudioFX.correct();
         render();
       },
@@ -2600,6 +2628,10 @@
         }
         saveStore();
         broadcastRoom({ type: 'room_updated' });
+        if (CloudDB.db) {
+          CloudDB.updateRoomFields(r.pin, { status: 'ended' });
+          CloudDB.unsubscribeRoom();
+        }
         AudioFX.fanfare();
         fireConfetti();
         render();
@@ -2608,32 +2640,64 @@
       /* ---------- PARTICIPANT ACTIONS ---------- */
       pickAvatar(av) { UI.player.avatar = av; render(); },
 
-      joinLiveRoom(ev) {
+      async joinLiveRoom(ev) {
         ev.preventDefault();
         const pin = document.getElementById('join-pin').value.trim();
         const name = document.getElementById('join-name').value.trim();
-        const room = Store.activeLiveRoom;
+        let room = Store.activeLiveRoom && Store.activeLiveRoom.pin === pin ? Store.activeLiveRoom : null;
+        if (CloudDB.db) {
+          toast('Mencari room di server...', 'info');
+          const remote = await CloudDB.fetchRoom(pin);
+          if (remote) {
+            room = remote;
+            Store.activeLiveRoom = remote;
+          }
+        }
         if (!room || room.status === 'ended' || room.pin !== pin) {
           toast('Kode PIN tidak ditemukan atau sesi sudah berakhir.', 'error');
           return;
         }
-        if (!room.participants.some(p => p.name.toLowerCase() === name.toLowerCase())) {
-          room.participants.push({
+        let me = room.participants.find(p => p.name.toLowerCase() === name.toLowerCase());
+        if (!me) {
+          me = {
             id: uid('p'), isBot: false, name, avatar: UI.player.avatar,
             score: 0, correct: 0, wrong: 0, totalTime: 0, answeredIdx: [], answers: []
-          });
+          };
+          room.participants.push(me);
           saveStore();
           broadcastRoom({ type: 'room_updated' });
+          if (CloudDB.db) await CloudDB.upsertParticipant(pin, me);
         }
         UI.player = {
-          mode: 'live', quizId: room.quizId, name, avatar: UI.player.avatar, pin,
-          qIndex: room.qIndex, score: 0, streak: 0, correct: 0, wrong: 0,
-          answers: [], startedAt: Date.now(), qStartedAt: Date.now(),
-          timeLeft: room.questions[room.qIndex]?.timer || 20,
-          answered: false, lastResult: null, multiSelection: [], matchingSelection: {}, finished: false
+          id: me.id, mode: 'live', quizId: room.quizId, name, avatar: UI.player.avatar, pin,
+          qIndex: room.qIndex || 0, score: me.score || 0, streak: 0, correct: me.correct || 0, wrong: me.wrong || 0,
+          answers: me.answers || [], startedAt: Date.now(), qStartedAt: Date.now(),
+          timeLeft: room.timeLeft || room.questions[room.qIndex]?.timer || 20,
+          answered: (me.answeredIdx || []).includes(room.qIndex || 0), lastResult: null, multiSelection: [], matchingSelection: {}, finished: false
         };
+        if (CloudDB.db) {
+          CloudDB.subscribeRoom(pin, (remoteRoom) => {
+            const prevIdx = Store.activeLiveRoom?.qIndex;
+            Store.activeLiveRoom = remoteRoom;
+            if (UI.route !== 'live_player') return;
+            UI.player.timeLeft = remoteRoom.timeLeft ?? UI.player.timeLeft;
+            if (remoteRoom.status === 'question' && remoteRoom.qIndex !== prevIdx) {
+              UI.player.qIndex = remoteRoom.qIndex;
+              UI.player.answered = false;
+              UI.player.lastResult = null;
+              UI.player.multiSelection = [];
+              UI.player.matchingSelection = {};
+            }
+            if (remoteRoom.status === 'ended') {
+              UI.player.finished = true;
+              AudioFX.fanfare();
+              fireConfetti();
+            }
+            render();
+          });
+        }
         navigate('live_player');
-        if (room.status === 'question') App.startPlayerTimer();
+        if (room.status === 'question' && !CloudDB.db) App.startPlayerTimer();
       },
 
       startSoloMode(quizId, mode = 'practice') {
@@ -2742,6 +2806,7 @@
             p.answers.push({ q: q.text.slice(0, 32), ok, time: elapsed });
             saveStore();
             broadcastRoom({ type: 'room_updated' });
+            if (CloudDB.db) CloudDB.upsertParticipant(Store.activeLiveRoom.pin, p);
           }
         }
         render();
@@ -2931,6 +2996,34 @@
         render();
       },
 
+      saveFirebaseConfig() {
+        const raw = document.getElementById('fb-config-input')?.value?.trim();
+        if (!raw) { toast('Tempel JSON firebaseConfig terlebih dahulu.', 'warning'); return; }
+        try {
+          const cfg = JSON.parse(raw);
+          if (!cfg.databaseURL || !cfg.apiKey) {
+            toast('Pastikan apiKey dan databaseURL tersedia di JSON.', 'error');
+            return;
+          }
+          const ok = CloudDB.saveConfig(cfg);
+          if (ok) toast('Konfigurasi Firebase disimpan! Menghubungkan...', 'success');
+          else toast('Gagal inisialisasi Firebase. Cek format JSON.', 'error');
+          render();
+        } catch (e) {
+          toast('Format JSON tidak valid. Pastikan tanda kutip ganda (") benar.', 'error');
+        }
+      },
+
+      clearFirebaseConfig() {
+        CloudDB.clearConfig();
+        toast('Kembali ke Mode Lokal (BroadcastChannel).', 'info');
+        render();
+      },
+
+      copyFirebaseRules() {
+        copyText('{\n  "rules": {\n    "rooms": {\n      ".read": true,\n      ".write": true\n    }\n  }\n}');
+      },
+
       resetAllData() {
         Store = createSeedData();
         saveStore();
@@ -2941,6 +3034,7 @@
 
     // Check URL hash for direct PIN join link
     (function init() {
+      CloudDB.init();
       const hash = location.hash || '';
       if (hash.startsWith('#join')) {
         const m = hash.match(/pin=(\d{6})/);
